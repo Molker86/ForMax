@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Blicktastatur</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{height:100dvh;display:flex;flex-direction:column;gap:12px;padding:12px;background:#111;color:#fff;font-family:-apple-system,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#text{height:10%;flex-shrink:0;overflow:auto;background:#fff;color:#000;border-radius:14px;padding:10px 16px;font-size:5vmin}
+#bar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;height:11%}
+#sugg{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;gap:12px;height:32%;flex-shrink:0}
+#keys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:18px;min-height:0}
+button{position:relative;overflow:hidden;border:3px solid #666;border-radius:16px;background:#263445;color:#fff;font-size:4vmin;font-weight:600;font-family:inherit}
+#keys button{font-size:6vmin}
+button:hover{border-color:#ffd400}
+button i{position:absolute;left:0;bottom:0;height:12px;width:0;background:#ffd400}
+.speak{background:#17663a}.del{background:#7a2b2b}.back{background:#555}
+#set{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:#bbb;align-items:center}
+#keys.groups{grid-template-columns:repeat(6,1fr)}
+#keys.groups button{grid-column:span 2}
+#keys.groups button:nth-child(n+4){grid-column:span 3}
+#sugg button{font-size:3.5vmin}
+#keys button{font-size:5vmin}
+#set{font-size:12px}
+</style></head><body>
+<div id="text" aria-live="polite"></div>
+<div id="sugg"></div>
+<div id="keys"></div>
+<div id="bar"></div>
+<div id="set">
+<label>Eigene Verweilauswahl <select id="dwell"><option value="0">aus (iPad Eye-Tracking nutzen)</option><option value="1000">1 s</option><option value="1500">1,5 s</option><option value="2000">2 s</option><option value="3000">3 s</option></select></label>
+<label>Sprechtempo <input id="rate" type="range" min="0.6" max="1.3" step="0.1" value="0.9"></label>
+</div>
+<script>
+const groups=["ABCDE","FGHIJ","KLMNO","PQRST","UVWXYZ"];
+const words="ich du er sie wir ja nein nicht bitte danke habe bin ist möchte will brauche kann Schmerzen Durst Hunger Toilette müde kalt warm Hilfe liegen sitzen anders gut schlecht Pause Musik Fernseher Licht Fenster Mama Papa heute morgen jetzt später mehr weniger was wann wo wer wie".split(" ");
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let text=store.get("text")||"",group=null,timer=null;
+let learned=[];try{learned=JSON.parse(store.get("learned"))||[]}catch(e){}
+const base=`ich habe Durst|ich habe Hunger|ich habe Schmerzen|ich habe Angst|ich habe Kopfschmerzen|ich habe Bauchschmerzen|ich habe Rückenschmerzen|ich habe keine Lust|ich habe Langeweile|ich habe dich lieb|ich habe eine Frage|ich habe schlecht geschlafen|ich habe gut geschlafen|ich bin müde|ich bin wach|ich bin traurig|ich bin froh|ich bin glücklich|ich bin wütend|ich bin satt|ich bin fertig|ich bin nass|ich bin erschöpft|ich bin zufrieden|ich möchte schlafen|ich möchte liegen|ich möchte sitzen|ich möchte aufstehen|ich möchte raus|ich möchte nach Hause|ich möchte Musik hören|ich möchte fernsehen|ich möchte telefonieren|ich möchte etwas trinken|ich möchte etwas essen|ich möchte allein sein|ich möchte reden|ich möchte duschen|ich möchte spazieren gehen|ich möchte das nicht|ich möchte mehr|ich möchte Ruhe|ich will schlafen|ich will nach Hause|ich will das nicht|ich will raus|ich brauche Hilfe|ich brauche eine Pause|ich brauche Ruhe|ich brauche eine Decke|ich brauche ein Kissen|ich brauche meine Brille|ich brauche Wasser|ich brauche einen Arzt|ich brauche Medikamente|ich muss zur Toilette|ich muss husten|ich muss schlafen|ich kann nicht schlafen|ich kann nicht mehr|ich kann das nicht|ich kann nichts sehen|ich kann dich nicht hören|ich verstehe dich|ich verstehe das nicht|ich weiß es nicht|ich freue mich|ich vermisse dich|ich liebe dich|ich denke an dich|mir ist kalt|mir ist warm|mir ist heiß|mir ist schlecht|mir ist übel|mir ist schwindelig|mir ist langweilig|mir geht es gut|mir geht es schlecht|mir geht es besser|mir geht es nicht gut|mir tut der Kopf weh|mir tut alles weh|mir tut der Rücken weh|mir tut der Bauch weh|der Kopf tut weh|der Rücken tut weh|der Bauch tut weh|das Bein tut weh|der Arm tut weh|der Hals tut weh|die Hand tut weh|der Fuß tut weh|das tut weh|das tut gut|das ist gut|das ist schön|das ist schlecht|das ist zu laut|das ist zu hell|das ist zu dunkel|das ist zu heiß|das ist zu kalt|das ist lustig|das ist mir egal|das ist richtig|das ist falsch|das war schön|das war lecker|das schmeckt gut|das schmeckt nicht|das stimmt|das stimmt nicht|bitte das Fenster aufmachen|bitte das Fenster zumachen|bitte das Licht ausmachen|bitte das Licht anmachen|bitte den Fernseher ausmachen|bitte den Fernseher anmachen|bitte die Musik leiser|bitte die Musik lauter|bitte anders hinlegen|bitte umdrehen|bitte hochsetzen|bitte die Decke weg|bitte die Decke drauf|bitte langsamer|bitte noch einmal|bitte nicht|bitte warten|bitte komm her|bitte hilf mir|bitte ruf Mama an|bitte ruf Papa an|bitte ruf die Schwester|bitte einen Schluck Wasser|kannst du mir helfen|kannst du bitte kommen|kannst du das Fenster aufmachen|kannst du mich umdrehen|kannst du mir etwas vorlesen|kannst du bleiben|kannst du das wiederholen|kannst du lauter sprechen|kannst du leiser sprechen|wie geht es dir|wie spät ist es|wie war dein Tag|wie geht es den Kindern|was machen wir heute|was gibt es zu essen|was ist los|was hast du gemacht|was ist passiert|wann kommst du wieder|wann gibt es Essen|wann kommt der Arzt|wann gehen wir raus|wann ist Therapie|wo ist Mama|wo ist Papa|wo ist meine Brille|wo ist mein Handy|wo ist die Fernbedienung|wo ist mein Sohn|wo ist meine Tochter|wo ist meine Frau|wo ist mein Mann|wo ist die Schwester|wo ist der Arzt|wo sind die Kinder|wo sind wir|wer ist da|wer ist das|was ist das|was ist heute|wie ist das Wetter|wo bist du|wer kommt heute|wer war das|warum ist das so|danke das ist lieb|danke für alles|danke schön|gute Nacht|guten Morgen|bis morgen|bis später|schön dass du da bist|komm bald wieder|bleib noch|geh bitte|lass mich in Ruhe|nein jetzt nicht|nein danke|ja bitte|ja gerne|ja genau|vielleicht später|nicht so schnell|noch nicht|ich will mehr|etwas trinken|etwas essen|zu laut|zu hell|zu warm|zu kalt|du bist lieb|du fehlst mir|wir sehen uns morgen|wir können rausgehen|hast du Zeit|hast du gut geschlafen|bist du müde|bist du da|gehen wir raus|lass uns Musik hören|ich möchte mit dir reden|ich möchte die Kinder sehen|ich möchte meine Familie sehen`;
+const dict=`ich du er sie es wir ihr mir mich dir dich uns euch mein meine meinen dein deine sein seine ihre unser der die das den dem des ein eine einen einem einer kein keine nicht nichts auch noch schon nur sehr mehr weniger viel wenig ganz gar und oder aber weil dass wenn ob dann jetzt heute morgen gestern später gleich bald immer nie oft manchmal wieder hier da dort ja nein bitte danke vielleicht gern gerne genau doch so wie was wann wo wer warum welche wohin woher wieso bin bist ist sind seid war waren habe hast hat haben hatte hatten kann kannst können konnte muss musst müssen möchte möchtest möchten will willst wollen darf darfst soll sollst werde wirst wird werden würde gehen gehe geht komm komme kommt kommen machen mache macht mach sagen sage sagt sehen sehe sieht hören höre hört geben gib gibt nehmen nimm bleiben bleib warten warte helfen hilf helft schlafen schlafe liegen sitzen stehen aufstehen hinlegen umdrehen trinken essen duschen waschen anziehen ausziehen spielen lesen vorlesen schreiben reden sprechen telefonieren anrufen fernsehen schauen denken glauben wissen weiß verstehe verstehen fühlen fühle brauche brauchen tut tun lachen weinen rausgehen spazieren freuen vermissen lieben liebe mag mögen fehlt gut schlecht besser schlimm schön toll super lustig traurig froh glücklich müde wach krank gesund kalt warm heiß laut leise hell dunkel groß klein schnell langsam lang kurz neu alt richtig falsch wichtig satt hungrig durstig nass trocken bequem unbequem fertig allein zusammen lieb lecker schwindelig übel wütend ängstlich ruhig unruhig Durst Hunger Schmerzen Angst Hilfe Pause Ruhe Toilette Wasser Kaffee Tee Saft Essen Frühstück Mittagessen Abendessen Brot Suppe Obst Joghurt Medikamente Tablette Arzt Ärztin Schwester Pfleger Therapie Krankengymnastik Logopädie Bett Stuhl Rollstuhl Decke Kissen Fenster Tür Licht Fernseher Radio Musik Handy Brille Zimmer Bad Garten Hause Familie Mama Papa Kinder Sohn Tochter Frau Mann Freund Freundin Bruder Schwester Oma Opa Kopf Rücken Bauch Bein Beine Arm Arme Hand Hände Fuß Füße Hals Nacken Schulter Auge Augen Ohr Mund Zähne Brust Haut Tag Nacht Woche Wochenende Uhr Zeit Wetter Sonne Regen Besuch Termin Geburtstag Weihnachten Urlaub Auto Hund Katze Buch Zeitung Film Spiel Frage Antwort Problem Lust Langeweile weh an aus auf zu mit ohne für von bei nach vor in im am um über unter zum zur raus rein hoch runter`;
+const lc=w=>w.toLowerCase();
+const D=dict.split(/\s+/),rank=new Map();D.forEach((w,i)=>{if(!rank.has(lc(w)))rank.set(lc(w),i)});
+const form=new Map();D.forEach(w=>form.set(lc(w),w));
+function ngrams(lines,weight,uni,bi,tri){lines.forEach(l=>{const w=l.split(/\s+/).filter(Boolean);w.forEach((x,i)=>{const k=lc(x);if(weight===1&&!form.has(k))form.set(k,x);
+uni.set(k,(uni.get(k)||0)+weight);
+const p1=i>0?lc(w[i-1]):"^",p2=i>1?lc(w[i-2]):"^";
+const b=p1+" ",t=p2+" "+p1+" ";
+if(!bi.has(b))bi.set(b,new Map());bi.get(b).set(k,(bi.get(b).get(k)||0)+weight);
+if(!tri.has(t))tri.set(t,new Map());tri.get(t).set(k,(tri.get(t).get(k)||0)+weight)})})}
+const ARTS=new Set("der die das den dem ein eine einen einem mein meine meinen dein deine kein keine zum zur im am".split(" "));
+const FILL="Durst Hunger Schmerzen Hilfe Toilette Pause bitte danke ja nein nicht mehr gut schlecht".split(" ").map(lc);
+const Q=new Set("wo wer was wann wie warum".split(" "));
+const BE=new Set("ist bin bist sind war waren".split(" "));
+const ADJ=D.slice(D.indexOf("gut"),D.indexOf("unruhig")+1).map(lc);
+function predict(t,learned){
+const uni=new Map(),bi=new Map(),tri=new Map();
+ngrams(base.split("|"),1,uni,bi,tri);ngrams(learned,4,uni,bi,tri);
+const parts=lc(t).split(" "),part=parts.pop(),ctx=parts.filter(Boolean);
+const p1=ctx.length?ctx[ctx.length-1]:"^",p2=ctx.length>1?ctx[ctx.length-2]:"^";
+const out=[],seen=new Set();
+const push=k=>{if(out.length>=12||seen.has(k)||!k.startsWith(part)||(!part&&k===p1))return;seen.add(k);out.push(form.get(k)||k[0].toUpperCase()+k.slice(1))};
+const sorted=m=>m?[...m].sort((a,b)=>b[1]-a[1]).map(e=>e[0]):[];
+sorted(tri.get(p2+" "+p1+" ")).forEach(push);
+const tn=out.length;
+if(tn<4||part)sorted(bi.get(p1+" ")).forEach(push);
+if(part){sorted(uni).forEach(push);[...rank].sort((a,b)=>a[1]-b[1]).forEach(e=>push(e[0]))}
+else if(ARTS.has(p1)){D.filter(w=>w[0]!==lc(w[0])).forEach(w=>push(lc(w)))}
+else if(BE.has(p1)&&!Q.has(p2)){ADJ.forEach(push)}
+else if(Q.has(p2)){D.filter(w=>w[0]!==lc(w[0])).forEach(w=>push(lc(w)))}
+else{FILL.forEach(push)}
+return out}
+function learn(t){const l=t.trim().replace(/[.?]/g,"");if(!l)return;learned.push(l.toLowerCase());learned=learned.slice(-300);store.set("learned",JSON.stringify(learned))}
+function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";u.rate=+$("rate").value;speechSynthesis.speak(u)}
+function stop(b){clearTimeout(timer);const i=b&&b.querySelector("i");if(i){i.style.transition="none";i.style.width="0"}}
+function btn(parent,label,fn,cls){const b=document.createElement("button");b.textContent=label;b.className=cls||"";const i=document.createElement("i");b.appendChild(i);
+b.onclick=()=>{stop(b);fn()};
+b.onpointerenter=()=>{const ms=+$("dwell").value;if(!ms)return;stop(b);void i.offsetWidth;i.style.transition="width "+ms+"ms linear";i.style.width="100%";timer=setTimeout(()=>{stop(b);fn()},ms)};
+b.onpointerleave=()=>stop(b);parent.appendChild(b)}
+function set(t){text=t;store.set("text",t);render()}
+function render(){clearTimeout(timer);
+$("text").textContent=text+"▏";$("text").scrollTop=1e6;
+for(const id of["sugg","keys","bar"])$(id).textContent="";
+const part=text.split(" ").pop();
+const hits=predict(text,learned);
+hits.forEach(w=>btn($("sugg"),w,()=>set(text.slice(0,text.length-part.length)+w.toUpperCase()+" ")));
+if(!hits.length)btn($("sugg"),"–",()=>{});
+$("keys").className=group===null?"groups":"";
+if(group===null){groups.forEach(g=>btn($("keys"),g.split("").join(" "),()=>{group=g;render()}))}
+else{[...group].forEach(c=>btn($("keys"),c,()=>{group=null;set(text+c)}));btn($("keys"),"↩ Zurück",()=>{group=null;render()},"back")}
+btn($("bar"),"Leerzeichen",()=>set(text+" "));
+btn($("bar"),"⌫ Zeichen",()=>set(text.slice(0,-1)),"del");
+btn($("bar"),"🔊 Sprechen",()=>{say(text);learn(text);render()},"speak");
+btn($("bar"),"Ja",()=>say("Ja"));
+btn($("bar"),"Nein",()=>say("Nein"));
+btn($("bar"),"🗑 Alles löschen",()=>set(""),"del");
+}
+$("dwell").value=store.get("dwell")||"0";$("dwell").onchange=e=>store.set("dwell",e.target.value);
+render();
+</script></body></html>
