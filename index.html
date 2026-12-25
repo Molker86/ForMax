@@ -13,7 +13,7 @@ body{height:100dvh;display:flex;flex-direction:column;gap:12px;padding:12px;back
 button{position:relative;overflow:hidden;border:3px solid #666;border-radius:16px;background:#263445;color:#fff;font-size:4vmin;font-weight:600;font-family:inherit}
 #keys button{font-size:6vmin}
 button:hover{border-color:#ffd400}
-.speak{background:#17663a}.del{background:#7a2b2b}.back{background:#555}.nav{background:#6a4a00}
+.speak{background:#17663a}.del{background:#7a2b2b}.back{background:#555}.empty{visibility:hidden}.nav{background:#6a4a00}
 #set{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:#bbb;align-items:center}
 #sugg button{font-size:6vmin}
 /* Wortansicht: Wörter füllen die ganze Fläche. Tastaturansicht: nur eine Reihe Wörter über den Buchstaben. */
@@ -80,8 +80,11 @@ return out}
 function learn(t){const l=t.trim().replace(/[.?]/g,"");if(!l)return;learned.push(l.toLowerCase());learned=learned.slice(-300);store.set("learned",JSON.stringify(learned))}
 function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";u.rate=+$("rate").value;speechSynthesis.speak(u)}
 // Auswahl nur per Klick: Den löst die iPad-Augensteuerung aus, wenn ihr Verweil-Ring voll ist. Keine eigene Verweilzeit, keine Klicksperre.
-function btn(parent,label,fn,cls){const b=document.createElement("button");b.textContent=label;b.className=cls||"";
-b.onclick=()=>fn();parent.appendChild(b)}
+// Felder werden wiederverwendet statt neu gebaut, damit die Augensteuerung ihre Position behält.
+const used={};
+function btn(parent,label,fn,cls){const i=used[parent.id]++;let b=parent.children[i];
+if(!b){b=document.createElement("button");parent.appendChild(b)}
+if(b.textContent!==label)b.textContent=label;b.className=cls||"";b.onclick=()=>fn()}
 function set(t){text=t;store.set("text",t);render()}
 // Zu lange Beschriftungen verkleinern, damit sie ins Feld passen
 function fit(){document.querySelectorAll("button").forEach(b=>{b.style.fontSize="";let f=parseFloat(getComputedStyle(b).fontSize);
@@ -90,11 +93,11 @@ function show(k){kb=k;group=null;render()}
 function render(){
 document.body.classList.toggle("kb",kb);
 $("text").textContent=text+"▏";$("text").scrollTop=1e6;
-for(const id of["sugg","keys","bar"])$(id).textContent="";
+for(const id of["sugg","keys","bar"])used[id]=0;
 const part=text.split(" ").pop();
-const hits=predict(text,learned).slice(0,document.body.classList.contains("big")?(kb?3:6):(kb?4:12));
+const slots=document.body.classList.contains("big")?(kb?3:6):(kb?4:12),hits=predict(text,learned).slice(0,slots);
 hits.forEach(w=>btn($("sugg"),w,()=>{kb=false;group=null;set(text.slice(0,text.length-part.length)+w.toUpperCase()+" ")}));
-if(!hits.length)btn($("sugg"),"–",()=>{});
+for(let i=hits.length;i<slots;i++)btn($("sugg"),"",()=>{},"empty");
 if(group===null){groups.forEach(g=>btn($("keys"),g.split("").join(" "),()=>{group=g;render()}));btn($("keys"),"Leerzeichen",()=>set(text+" "))}
 else{[...group].forEach(c=>btn($("keys"),c,()=>{group=null;set(text+c)}));btn($("keys"),"↩ Zurück",()=>{group=null;render()},"back")}
 btn($("bar"),kb?"↩ Wörter":"⌨ Tastatur",()=>show(!kb),"nav");
@@ -103,6 +106,7 @@ btn($("bar"),"🔊 Sprechen",()=>{say(text);learn(text);render()},"speak");
 btn($("bar"),"Ja",()=>say("Ja"));
 btn($("bar"),"Nein",()=>say("Nein"));
 btn($("bar"),"🗑 Alles löschen",()=>set(""),"del");
+for(const id in used)while($(id).children.length>used[id])$(id).lastChild.remove();
 fit();
 }
 $("big").checked=store.get("big")==="1";document.body.classList.toggle("big",$("big").checked);
