@@ -14,7 +14,7 @@ body{height:100dvh;display:flex;flex-direction:column;gap:12px;padding:12px;back
 #keys{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:18px;min-height:0}
 button{position:relative;overflow:hidden;border:3px solid #666;border-radius:16px;background:#263445;color:#fff;font-size:4vmin;font-weight:600;font-family:inherit}
 #keys button{font-size:6vmin}
-button:hover{border-color:#ffd400}
+button[data-lit]{border-color:#ffd400}
 .speak{background:#17663a}.del{background:#7a2b2b}.back{background:#555}.empty{visibility:hidden}.nav{background:#6a4a00}
 #set{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:#bbb;align-items:center}
 #sugg button{font-size:6vmin}
@@ -96,7 +96,7 @@ const MALE=["markus","martin","yannick","viktor","conrad","killian","stefan","re
 function maleVoice(){const de=speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang));
 for(const n of MALE){const m=de.filter(v=>v.name.toLowerCase().includes(n));if(m.length)return m.find(v=>/premium|enhanced|erweitert/i.test(v.name+v.voiceURI))||m[0]}
 return null}
-function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";const v=maleVoice();if(v){u.voice=v;u.lang=v.lang}else u.pitch=0.6;u.rate=+$("rate").value;speechSynthesis.speak(u)}
+function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";const v=maleVoice();if(v){u.voice=v;u.lang=v.lang}else u.pitch=0.6;u.rate=+$("rate").value;spoke=true;speechSynthesis.speak(u)}
 // Auswahl nur per Klick: Den löst die iPad-Augensteuerung aus, wenn ihr Verweil-Ring voll ist. Keine eigene Verweilzeit, keine Klicksperre.
 // Felder werden wiederverwendet statt neu gebaut, damit die Augensteuerung ihre Position behält.
 const used={};
@@ -130,6 +130,15 @@ fit();
 $("big").checked=store.get("big")==="1";document.body.classList.toggle("big",$("big").checked);
 $("big").onchange=e=>{store.set("big",e.target.checked?"1":"0");document.body.classList.toggle("big",e.target.checked);render()};
 function view(v){document.body.dataset.view=v;show(false)}
+// Gelber Rahmen: an beim Draufschauen und beim Auslösen, aus sobald die Ansage fertig ist (höchstens 3 s, falls das iPad das Ende nicht meldet).
+// Bewusst kein :hover, das bleibt auf dem iPad nach dem Antippen hängen.
+let lit=null,litTimer=0,spoke=false;
+function light(b){clearTimeout(litTimer);litTimer=0;if(lit)delete lit.dataset.lit;lit=b;if(b)b.dataset.lit=""}
+document.addEventListener("pointerover",e=>{const b=e.target.closest("button");if(b&&b!==lit)light(b)});
+document.addEventListener("pointerout",e=>{if(lit&&!litTimer&&e.target===lit)light(null)});
+document.addEventListener("click",e=>{const b=e.target.closest("button"),s=spoke;spoke=false;if(!b)return;light(b);const t0=Date.now();
+const off=()=>{if(s&&speechSynthesis.speaking&&Date.now()-t0<3000)litTimer=setTimeout(off,100);else light(null)};
+litTimer=setTimeout(off,600)});
 if(window.speechSynthesis)speechSynthesis.getVoices();// Stimmenliste früh laden
 $("home").onclick=()=>view("start");
 $("go1").onclick=()=>view("s1");
