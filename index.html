@@ -35,10 +35,12 @@ body.big #bar button{font-size:3.5vmin}
 .half button{font-size:22vmin;border-width:5px;border-radius:28px}
 body[data-view=start] #start,body[data-view=s1] #yesno{display:grid}
 body:not([data-view=s2]) :is(#text,#sugg,#keys,#bar),body[data-view=s1] #set{display:none}
-body[data-view=start] #home{visibility:hidden}
+#title{display:none;flex:1;align-self:center;text-align:center;font-size:8vmin;line-height:1}
+body[data-view=start] #title{display:block}
+body[data-view=start] #home{display:none}
 #yes{background:#17663a}#no{background:#7a2b2b}
 </style></head><body data-view="start">
-<div id="top"><button id="home">↩ Zurück</button><div id="text" aria-live="polite"></div></div>
+<div id="top"><h1 id="title">Stufe</h1><button id="home">↩ Zurück</button><div id="text" aria-live="polite"></div></div>
 <div id="start" class="half"><button id="go1" aria-label="Stufe 1">1</button><button id="go2" aria-label="Stufe 2">2</button></div>
 <div id="yesno" class="half"><button id="yes">Ja</button><button id="no">Nein</button></div>
 <div id="sugg"></div>
@@ -89,7 +91,12 @@ else if(Q.has(p2)){D.filter(w=>w[0]!==lc(w[0])).forEach(w=>push(lc(w)))}
 else{FILL.forEach(push)}
 return out}
 function learn(t){const l=t.trim().replace(/[.?]/g,"");if(!l)return;learned.push(l.toLowerCase());learned=learned.slice(-300);store.set("learned",JSON.stringify(learned))}
-function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";u.rate=+$("rate").value;speechSynthesis.speak(u)}
+// Männliche deutsche Stimme suchen, beste zuerst. Gibt es keine, wird die Standardstimme tiefer gestellt.
+const MALE=["markus","martin","yannick","viktor","conrad","killian","stefan","reed","eddy","rocko","grandpa"];
+function maleVoice(){const de=speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang));
+for(const n of MALE){const m=de.filter(v=>v.name.toLowerCase().includes(n));if(m.length)return m.find(v=>/premium|enhanced|erweitert/i.test(v.name+v.voiceURI))||m[0]}
+return null}
+function say(t){if(!t.trim()||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang="de-DE";const v=maleVoice();if(v){u.voice=v;u.lang=v.lang}else u.pitch=0.6;u.rate=+$("rate").value;speechSynthesis.speak(u)}
 // Auswahl nur per Klick: Den löst die iPad-Augensteuerung aus, wenn ihr Verweil-Ring voll ist. Keine eigene Verweilzeit, keine Klicksperre.
 // Felder werden wiederverwendet statt neu gebaut, damit die Augensteuerung ihre Position behält.
 const used={};
@@ -123,6 +130,7 @@ fit();
 $("big").checked=store.get("big")==="1";document.body.classList.toggle("big",$("big").checked);
 $("big").onchange=e=>{store.set("big",e.target.checked?"1":"0");document.body.classList.toggle("big",e.target.checked);render()};
 function view(v){document.body.dataset.view=v;show(false)}
+if(window.speechSynthesis)speechSynthesis.getVoices();// Stimmenliste früh laden
 $("home").onclick=()=>view("start");
 $("go1").onclick=()=>view("s1");
 $("go2").onclick=()=>view("s2");
